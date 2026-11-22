@@ -187,12 +187,19 @@ dev.off()
 pdf("figures/climateNAAB08TsheParameters.pdf", width = 9, height = 3)
 par(mfrow = c(1, 3), mar = c(4,4,1,1))
 
-util$plot_expectand_pushforward(samples[["rho"]], 100,
-                                display_name = "rho",
+util$plot_expectand_pushforward(samples[["rho_long"]], 100,
+                                display_name = "rho_long",
+                                flim = c(0, 50))
+
+util$plot_expectand_pushforward(samples[["gamma_long"]], 100,
+                                display_name = "gamma_long",
+                                flim = c(0, 1))
+util$plot_expectand_pushforward(samples[["rho_short"]], 100,
+                                display_name = "rho_short",
                                 flim = c(0, 10))
 
-util$plot_expectand_pushforward(samples[["gamma"]], 100,
-                                display_name = "gamma",
+util$plot_expectand_pushforward(samples[["gamma_short"]], 100,
+                                display_name = "gamma_short",
                                 flim = c(0, 1))
 
 util$plot_expectand_pushforward(samples[["beta"]], 100,

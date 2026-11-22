@@ -119,8 +119,7 @@ generated quantities {
   array[N_obs] real log_rw_pred;
   
   for (i in 1:N_tree){
-    f[start[i]:end[i]] = y_clim[start[i]:end[i]]
-                     + gp2_pred_rng(year_obs[start[i]:end[i]], log_rw_obs[start[i]:end[i]], year_obs[start[i]:end[i]], y_clim[start[i]:end[i]], gamma_short, rho_short, gamma_long, rho_long, sigma, 1e-10);
+    f[start[i]:end[i]] = gp2_pred_rng(year_obs[start[i]:end[i]], log_rw_obs[start[i]:end[i]], year_obs[start[i]:end[i]], y_clim[start[i]:end[i]], gamma_short, rho_short, gamma_long, rho_long, sigma, 1e-10);
   
     log_rw_pred[start[i]:end[i]] = normal_rng(f[start[i]:end[i]], sigma);
     
