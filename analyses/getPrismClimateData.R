@@ -14,10 +14,10 @@ prism_set_dl_dir("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/PRISM")
 
 #download prism data using the package command, default resolution is 4km, so we need to define the resolution to be 800m here.
 #Info on how to use this package can be found here: https://docs.ropensci.org/prism/articles/prism.html#prism-data-and-parameters
-get_prism_monthlys(type = "tmean", year = 1900:2024, mon = 1:12, keepZip = FALSE, resolution = "800m")
+get_prism_monthlys(type = "vpdmax", year = 1900:2024, mon = 1:12, keepZip = FALSE, resolution = "800m")
 
 # get the file paths for the downloaded monthly rasters
-files <- pd_to_file(prism_archive_subset("tmean", "monthly", years = 1900:2024, mon = 6:8, resolution = "800m"))
+files <- pd_to_file(prism_archive_subset("vpdmax", "monthly", years = 1900:2024, mon = 6:8, resolution = "800m"))
 
 r <- rast(files)   # one layer per month
 

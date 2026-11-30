@@ -61,8 +61,11 @@ functions {
 
 data {
   int<lower=1> N_tree; //Number of individual trees
+  int<lower=1> N_site; // Number of sites
   int<lower=1> N_obs; //Number of total observation
   int<lower=1> N_all_year_obs;
+  
+  array[N_tree] int<lower=1, upper=N_site> site_idx; //index for stand of each tree
   
   vector[N_obs] temp_obs;
   
@@ -78,8 +81,10 @@ data {
 }
 
 parameters {
-  real alpha;
-  real beta;
+  real alpha; //shared intercept, no site-specific intercept for now
+  real beta_mean; 
+  real<lower=0> sigma_beta;
+  vector[N_site] beta_site; //site-specific climate effects 
   real<lower=0> rho_short;
   real<lower=rho_short> rho_long;
   real<lower=0> gamma_short;
@@ -89,14 +94,16 @@ parameters {
 
 transformed parameters{
   vector[N_obs] y_clim;
-  for (n in 1:N_obs){
-    y_clim[n] = alpha + beta * (temp_obs[n] - 1);
+  for (i in 1:N_tree){
+    y_clim[start[i]:end[i]] = alpha + beta_site[site_idx[i]] * (temp_obs[start[i]:end[i]] - 1);
   }
 }
 
 model {
   alpha ~ normal(0.5, 0.15);
-  beta ~ normal(0, 0.5);
+  beta_mean ~ normal(0, 0.5);
+  sigma_beta ~ normal(0, 0.5);
+  beta_site ~ normal(beta_mean, sigma_beta);
   gamma_short ~ normal(0, 1);
   gamma_long ~ normal(0, 1);
   rho_short ~ normal(5, 2);
