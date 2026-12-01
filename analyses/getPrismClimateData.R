@@ -41,7 +41,7 @@ vals <- as.matrix(vals)
 out <- data.frame(
   site  = rep(sites$site, times = ncol(vals)),
   layer = rep(names(r), each = nrow(vals)),
-  tmean = as.vector(vals)
+  vpdmax = as.vector(vals)
 )
 
 # take the last 6 digits for extracting year and month
@@ -57,5 +57,11 @@ out$layer <- NULL
 out$date <- NULL
 rownames(out) <- NULL
 
-write.csv(out, "C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/PRISM/prismMeanT19002024.csv", row.names = FALSE)
+write.csv(out, "C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/PRISM/prismvpdMax19002024.csv", row.names = FALSE)
 
+# delete all the data folders
+dl_dir <- prism_get_dl_dir()
+prism_dirs <- list.dirs(dl_dir, recursive = FALSE, full.names = TRUE)
+prism_dirs <- prism_dirs[grepl("^prism_", basename(prism_dirs))]
+
+unlink(prism_dirs, recursive = TRUE)
