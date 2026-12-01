@@ -208,3 +208,69 @@ util$plot_expectand_pushforward(samples[["beta"]], 100,
 
 
 dev.off()
+
+# Read in the ring width data from Ailene
+
+files <- c(AE10 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AE10.Abam.rwl",
+           PARA = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/PARA.Abam.rwl",
+           AG05 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AG05.Abam.rwl",
+           TO04 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/TO04.Abam.rwl")
+
+all_rings <- list()
+for (s in names(files)) {
+  rwl <- read.rwl(files[s], format = "auto") 
+  treeID <- sub("[ab]$", "", colnames(rwl))
+  ring <- sapply(split(seq_along(treeID), treeID), function(i) {
+    if (length(i) == 1) {
+      rwl[, i]
+    } else {
+      rowMeans(rwl[, i, drop = FALSE], na.rm = TRUE)
+    }
+  })
+  rownames(ring) <- rownames(rwl)
+  # Wide -> long: one row per tree-year
+  long <- data.frame(
+    stand_id = s,
+    tree  = rep(paste(s, colnames(ring), sep = "_"), each = nrow(ring)), 
+    year  = rep(as.integer(rownames(ring)), times = ncol(ring)),
+    rw    = as.vector(ring)
+  )
+  all_rings[[s]] <- long[!is.na(long$rw), ]
+}
+
+rings <- do.call(rbind, all_rings)
+
+rings$log_rw <- log(rings$rw)
+
+# Add climate data
+
+rings <- merge(rings, climateNA[, c("stand_id", "year", "DD5")], by = c("stand_id", "year"))
+rings$DD5 <- rings$DD5/1000
+
+rings <- rings[order(rings$stand_id, rings$tree, rings$year), ]
+
+tree_ids <- unique(rings$tree)
+n_tree   <- as.integer(table(factor(rings$tree, levels = tree_ids)))
+end      <- cumsum(n_tree)
+start    <- end - n_tree + 1
+
+stand_levels <- unique(rings$stand_id)
+stand_idx    <- match(rings$stand_id[match(tree_ids, rings$tree)], stand_levels)
+
+stan_data <- list(
+  N_tree = length(tree_ids),
+  N_site = length(stand_levels),
+  N_obs = nrow(rings),
+  N_all_year_obs = max(n_tree),
+  site_idx = as.integer(stand_idx),
+  temp_obs = rings$DD5,
+  start = as.integer(start),
+  end = as.integer(end),
+  N_obs_tree = as.integer(n_tree),
+  all_year_obs = seq_len(max(n_tree)),
+  year_obs = as.numeric(rings$year),
+  log_rw_obs = rings$log_rw
+)
+
+modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
+fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4, cores = 4)
