@@ -20,6 +20,45 @@ wldas <- readRDS("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/wldas_climp
 # Read in the climateNA climate data
 climateNA <- read.csv("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/climateNA/climateNAMORAStands.csv")
 
+# Read in the prism climate data
+prism <- read.csv("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/prism/prismClimate19002024.csv")
+
+summer <- subset(prism, month %in% c(6, 7, 8))
+
+summer_tmean <- aggregate(
+  tmean ~ site + year,
+  data = summer,
+  FUN = mean,
+  na.rm = TRUE
+)
+names(summer_tmean)[1] <- "stand_id"
+names(summer_tmean)[3] <- "summer_tmean"
+
+summer_vpdmax <- aggregate(
+  vpdmax ~ site + year,
+  data = summer,
+  FUN = mean,
+  na.rm = TRUE
+)
+names(summer_vpdmax)[1] <- "stand_id"
+names(summer_vpdmax)[3] <- "summer_vpd"
+
+winter <- subset(prism, month %in% c(9, 10, 11, 12, 1, 2, 3, 4, 5))
+
+winter_ppt <- aggregate(
+  ppt ~ site + year,
+  data = winter,
+  FUN = sum,
+  na.rm = TRUE
+)
+names(winter_ppt)[1] <- "stand_id"
+names(winter_ppt)[3] <- "winter_ppt"
+
+prism_season <- merge(merge(
+  summer_tmean,
+  winter_ppt,
+  by = c("stand_id", "year")), summer_vpdmax, by = c("stand_id", "year"))
+
 # Read in the ring width data
 AB08THSE <- read.rwl("C:/PhD/Project/PhD_thesis/seeingTrees/data/treeCores/AB08_TSHE_dated.rwl", format = "auto")
 
@@ -148,7 +187,8 @@ diagnostics <- util$extract_hmc_diagnostics(fit)
 util$check_all_hmc_diagnostics(diagnostics)
 
 samples <- util$extract_expectand_vals(fit)
-base_samples <- util$filter_expectands(samples, c('rho', 'gamma', 'sigma'))
+base_samples <- util$filter_expectands(samples, c
+                                       ('rho', 'gamma', 'sigma'))
 util$check_all_expectand_diagnostics(base_samples)
 
 names(samples)
@@ -208,3 +248,245 @@ util$plot_expectand_pushforward(samples[["beta"]], 100,
 
 
 dev.off()
+
+# Read in the ring width data from Ailene, prepare the data for site-specific climate slope ----
+
+files <- c(AE10 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AE10.Abam.rwl",
+           PARA = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/PARA.Abam.rwl",
+           AG05 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AG05.Abam.rwl",
+           TO04 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/TO04.Abam.rwl")
+
+all_rings <- list()
+for (s in names(files)) {
+  rwl <- read.rwl(files[s], format = "auto") 
+  treeID <- sub("[ab]$", "", colnames(rwl))
+  ring <- sapply(split(seq_along(treeID), treeID), function(i) {
+    if (length(i) == 1) {
+      rwl[, i]
+    } else {
+      rowMeans(rwl[, i, drop = FALSE], na.rm = TRUE)
+    }
+  })
+  rownames(ring) <- rownames(rwl)
+  # Wide -> long: one row per tree-year
+  long <- data.frame(
+    stand_id = s,
+    tree  = rep(paste(s, colnames(ring), sep = "_"), each = nrow(ring)), 
+    year  = rep(as.integer(rownames(ring)), times = ncol(ring)),
+    rw    = as.vector(ring)
+  )
+  all_rings[[s]] <- long[!is.na(long$rw), ]
+}
+
+rings <- do.call(rbind, all_rings)
+
+rings$log_rw <- log(rings$rw)
+
+# Add climate data
+
+rings <- merge(rings, prism_season[, c("stand_id", "year", "summer_tmean", "winter_ppt", "summer_vpd")], by = c("stand_id", "year"))
+
+rings <- rings[order(rings$stand_id, rings$tree, rings$year), ]
+
+tree_ids <- unique(rings$tree)
+n_tree   <- as.integer(table(factor(rings$tree, levels = tree_ids)))
+end      <- cumsum(n_tree)
+start    <- end - n_tree + 1
+
+stand_levels <- unique(rings$stand_id)
+stand_idx    <- match(rings$stand_id[match(tree_ids, rings$tree)], stand_levels)
+
+stan_data <- list(
+  N_tree = length(tree_ids),
+  N_site = length(stand_levels),
+  N_obs = nrow(rings),
+  N_all_year_obs = max(n_tree),
+  site_idx = as.integer(stand_idx),
+  temp_obs = rings$summer_tmean,
+  wp_obs = rings$winter_ppt,
+  vpd_obs = rings$summer_vpd,
+  start = as.integer(start),
+  end = as.integer(end),
+  N_obs_tree = as.integer(n_tree),
+  all_year_obs = seq_len(max(n_tree)),
+  year_obs = as.numeric(rings$year),
+  log_rw_obs = rings$log_rw
+)
+
+modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
+fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
+diagnostics <- util$extract_hmc_diagnostics(fit)
+
+saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/fourSites2GP.rds')
+
+
+fit <- readRDS("output/fourSites2GP.rds")
+
+diagnostics <- util$extract_hmc_diagnostics(fit)
+util$check_all_hmc_diagnostics(diagnostics)
+
+samples <- util$extract_expectand_vals(fit)
+base_samples <- util$filter_expectands(samples, c('rho', 'gamma', 'sigma'))
+util$check_all_expectand_diagnostics(base_samples)
+
+names(samples)
+
+names <- c(grep('alpha', names(samples), value = TRUE),
+           grep('beta', names(samples), value = TRUE),
+           grep('rho_long', names(samples), value = TRUE),
+           grep('gamma_long', names(samples), value = TRUE),
+           grep('rho_short', names(samples), value = TRUE),
+           grep('gamma_short', names(samples), value = TRUE),
+           grep('sigma', names(samples), value = TRUE))
+
+print(fit, pars = names)
+
+## Posterior predictive check ----
+pdf("figures/climateNAAB08.pdf", width = 15, height = 15)
+par(mfrow = c(2, 2), mar = c(4,4,1,1))
+
+for (i in seq_len(stan_data$N_tree)) {
+  idx <- stan_data$start[i]:stan_data$end[i]
+  names_log <- paste0("log_rw_pred[", idx, "]")
+  names_natural <- paste0("rw_pred[", idx, "]")
+  
+  for (k in seq_along(idx)){
+    samples[[names_natural[k]]] <- exp(samples[[names_log[k]]])
+  }
+  util$plot_conn_pushforward_quantiles(samples, names_natural, stan_data$year_obs[idx],xlab = "Year", ylab = "Ring width", main = tree_id[i])
+  
+  points(stan_data$year_obs[idx], exp(stan_data$log_rw_obs[idx]), pch = 16, cex = 1,   col = "white")
+  points(stan_data$year_obs[idx], exp(stan_data$log_rw_obs[idx]), pch = 16, cex = 0.5, col = "black")
+}
+
+dev.off()
+
+## Posterior for the gp parameters ----
+pdf("figures/climateNAAB08TsheParameters.pdf", width = 9, height = 3)
+par(mfrow = c(1, 3), mar = c(4,4,1,1))
+
+util$plot_expectand_pushforward(samples[["rho_long"]], 100,
+                                display_name = "rho_long",
+                                flim = c(0, 50))
+
+util$plot_expectand_pushforward(samples[["gamma_long"]], 100,
+                                display_name = "gamma_long",
+                                flim = c(0, 1))
+util$plot_expectand_pushforward(samples[["rho_short"]], 100,
+                                display_name = "rho_short",
+                                flim = c(0, 10))
+
+util$plot_expectand_pushforward(samples[["gamma_short"]], 100,
+                                display_name = "gamma_short",
+                                flim = c(0, 1))
+
+util$plot_expectand_pushforward(samples[["beta_site[1]"]], 100,
+                                display_name = "beta_site[AE10]",
+                                flim = c(-1, 1))
+
+util$plot_expectand_pushforward(samples[["beta_site[2]"]], 100,
+                                display_name = "beta_site[AG05]",
+                                flim = c(-1, 1))
+
+util$plot_expectand_pushforward(samples[["beta_site[3]"]], 100,
+                                display_name = "beta_site[PARA]",
+                                flim = c(-1, 1))
+
+util$plot_expectand_pushforward(samples[["beta_site[4]"]], 100,
+                                display_name = "beta_site[TO04]",
+                                flim = c(-1, 1))
+
+
+dev.off()
+
+# Read in the ring width data from Ailene, prepare the data for universal climate slope ----
+
+stan_data <- list(
+  N_tree = length(tree_ids),
+  N_obs = nrow(rings),
+  N_all_year_obs = max(n_tree),
+  temp_obs = rings$DD5,
+  start = as.integer(start),
+  end = as.integer(end),
+  N_obs_tree = as.integer(n_tree),
+  all_year_obs = seq_len(max(n_tree)),
+  year_obs = as.numeric(rings$year),
+  log_rw_obs = rings$log_rw
+)
+
+modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
+fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
+saveRDS(fit, file = 'output/2gpMoreDataOneSlope.rds')
+fit <- readRDS("output/2gpMoreDataOneSlope.rds")
+diagnostics <- util$extract_hmc_diagnostics(fit)
+util$check_all_hmc_diagnostics(diagnostics)
+
+samples <- util$extract_expectand_vals(fit)
+base_samples <- util$filter_expectands(samples, c('rho', 'alpha','beta', 'gamma', 'sigma'))
+util$check_all_expectand_diagnostics(base_samples)
+
+names(samples)
+
+names <- c(grep('alpha', names(samples), value = TRUE),
+           grep('beta', names(samples), value = TRUE),
+           grep('rho_long', names(samples), value = TRUE),
+           grep('gamma_long', names(samples), value = TRUE),
+           grep('rho_short', names(samples), value = TRUE),
+           grep('gamma_short', names(samples), value = TRUE),
+           grep('sigma', names(samples), value = TRUE))
+
+print(fit, pars = names)
+pdf("figures/climateNAAbam4StandsOneSlope2Gp.pdf", width = 9, height = 3)
+par(mfrow = c(1, 3), mar = c(4,4,1,1))
+util$plot_expectand_pushforward(samples[["rho_long"]], 100,
+                                display_name = "rho_long",
+                                flim = c(0, 50))
+
+util$plot_expectand_pushforward(samples[["gamma_long"]], 100,
+                                display_name = "gamma_long",
+                                flim = c(0, 1))
+util$plot_expectand_pushforward(samples[["rho_short"]], 100,
+                                display_name = "rho_short",
+                                flim = c(0, 10))
+
+util$plot_expectand_pushforward(samples[["gamma_short"]], 100,
+                                display_name = "gamma_short",
+                                flim = c(0, 1))
+
+util$plot_expectand_pushforward(samples[["beta"]], 100,
+                                display_name = "beta",
+                                flim = c(-1, 1))
+dev.off()
+
+# We have to remove the GP part to get the pure climate effect
+f_mean <- sapply(seq_len(stan_data$N_obs), function(n) mean(samples[[paste0("f[", n, "]")]]))
+yclim_mean <- sapply(seq_len(stan_data$N_obs), function(n) mean(samples[[paste0("y_clim[", n, "]")]]))
+gp_part <- f_mean - yclim_mean
+
+# subtract gp part from the observed ring width
+partial_log <- stan_data$log_rw_obs - gp_part
+partial_rw  <- exp(partial_log)
+
+# take draws from the model output and make mean, 10% and 90% intervals. Code copied from egret
+alpha_draws <- as.vector(samples[["alpha"]])
+beta_draws <- as.vector(samples[["beta"]])
+gdd_all_seq <- seq(min(stan_data$temp_obs), max(stan_data$temp_obs), length.out = 50)
+
+grand_draws <- outer(alpha_draws, rep(1, length(gdd_all_seq))) + outer(beta_draws, gdd_all_seq - 1)
+grand_mu_draws <- exp(grand_draws)
+grand_mu_mean <- colMeans(grand_mu_draws)
+grand_mu_low <- apply(grand_mu_draws, 2, quantile, probs = 0.1)
+grand_mu_high <- apply(grand_mu_draws, 2, quantile, probs = 0.9)
+
+# color code by elevation, the higher the elevation of the site, the darker the color is
+site_f <- factor(rings$stand_id, levels = c("TO04", "AG05", "AE10", "PARA"))
+site_cols <- c("#A6E1F4", "#59C7EB","#00A9E0", "#008ECE")
+pt_cols <- adjustcolor(site_cols[as.integer(site_f)], alpha.f = 0.4)
+
+plot(stan_data$temp_obs, partial_rw, type = "n",
+     xlab = "GDD5", ylab = "Ring width (mm)")
+polygon(c(gdd_all_seq, rev(gdd_all_seq)), c(grand_mu_low, rev(grand_mu_high)),
+        col = "grey80", border = NA)
+points(stan_data$temp_obs, partial_rw, col = pt_cols, pch = 16, cex = 0.6)
+lines(gdd_all_seq, grand_mu_mean, col = "black", lwd = 2)
+legend("topright", legend = levels(site_f), col = site_cols, pch = 16, bty = "n")
