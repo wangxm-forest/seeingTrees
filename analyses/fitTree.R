@@ -249,7 +249,11 @@ util$plot_expectand_pushforward(samples[["beta"]], 100,
 
 dev.off()
 
+<<<<<<< HEAD
 # Read in the ring width data from Ailene, prepare the data for site-specific climate slope ----
+=======
+# Read in the ring width data from Ailene
+>>>>>>> c3dde2cf5a77e2cbadc9348263ce77027bebe8bc
 
 files <- c(AE10 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AE10.Abam.rwl",
            PARA = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/PARA.Abam.rwl",
@@ -284,7 +288,12 @@ rings$log_rw <- log(rings$rw)
 
 # Add climate data
 
+<<<<<<< HEAD
 rings <- merge(rings, prism_season[, c("stand_id", "year", "summer_tmean", "winter_ppt", "summer_vpd")], by = c("stand_id", "year"))
+=======
+rings <- merge(rings, climateNA[, c("stand_id", "year", "DD5")], by = c("stand_id", "year"))
+rings$DD5 <- rings$DD5/1000
+>>>>>>> c3dde2cf5a77e2cbadc9348263ce77027bebe8bc
 
 rings <- rings[order(rings$stand_id, rings$tree, rings$year), ]
 
@@ -302,6 +311,7 @@ stan_data <- list(
   N_obs = nrow(rings),
   N_all_year_obs = max(n_tree),
   site_idx = as.integer(stand_idx),
+<<<<<<< HEAD
   temp_obs = rings$summer_tmean,
   wp_obs = rings$winter_ppt,
   vpd_obs = rings$summer_vpd,
@@ -405,6 +415,8 @@ stan_data <- list(
   N_tree = length(tree_ids),
   N_obs = nrow(rings),
   N_all_year_obs = max(n_tree),
+=======
+>>>>>>> c3dde2cf5a77e2cbadc9348263ce77027bebe8bc
   temp_obs = rings$DD5,
   start = as.integer(start),
   end = as.integer(end),
@@ -415,6 +427,7 @@ stan_data <- list(
 )
 
 modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
+<<<<<<< HEAD
 fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
 saveRDS(fit, file = 'output/2gpMoreDataOneSlope.rds')
 fit <- readRDS("output/2gpMoreDataOneSlope.rds")
@@ -490,3 +503,6 @@ polygon(c(gdd_all_seq, rev(gdd_all_seq)), c(grand_mu_low, rev(grand_mu_high)),
 points(stan_data$temp_obs, partial_rw, col = pt_cols, pch = 16, cex = 0.6)
 lines(gdd_all_seq, grand_mu_mean, col = "black", lwd = 2)
 legend("topright", legend = levels(site_f), col = site_cols, pch = 16, bty = "n")
+=======
+fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4, cores = 4)
+>>>>>>> c3dde2cf5a77e2cbadc9348263ce77027bebe8bc
