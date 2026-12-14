@@ -23,8 +23,9 @@ climateNA <- read.csv("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/climat
 # Read in the prism climate data
 prism <- read.csv("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/prism/prismClimate19002024.csv")
 
+# specify summer months
 summer <- subset(prism, month %in% c(6, 7, 8))
-
+# calculate mean summer temperature
 summer_tmean <- aggregate(
   tmean ~ site + year,
   data = summer,
@@ -33,7 +34,7 @@ summer_tmean <- aggregate(
 )
 names(summer_tmean)[1] <- "stand_id"
 names(summer_tmean)[3] <- "summer_tmean"
-
+# calculate mean summer vpd
 summer_vpdmax <- aggregate(
   vpdmax ~ site + year,
   data = summer,
@@ -42,9 +43,9 @@ summer_vpdmax <- aggregate(
 )
 names(summer_vpdmax)[1] <- "stand_id"
 names(summer_vpdmax)[3] <- "summer_vpd"
-
+# specify winter months
 winter <- subset(prism, month %in% c(9, 10, 11, 12, 1, 2, 3, 4, 5))
-
+# calculate whole winter precipitation
 winter_ppt <- aggregate(
   ppt ~ site + year,
   data = winter,
@@ -120,26 +121,6 @@ names <- paste0('y_pred[',1:data$N_pred,']')
 util$plot_conn_pushforward_quantiles(samples, names, data$x_pred)
 points(data$x_obs, data$y_obs, pch=16, cex=1, col="white")
 points(data$x_obs, data$y_obs, pch=16, cex=0.5, col="black")
-
-
-
-# Hard to see if plot the whole prediction, make it 800
-idx <- which(data$x_pred >= 800)
-
-names_sub <- paste0('y_pred[', idx, ']')
-util$plot_conn_pushforward_quantiles(samples, names_sub, data$x_pred[idx])
-points(data$x_obs, data$y_obs, pch=16, cex=1, col="white")
-points(data$x_obs, data$y_obs, pch=16, cex=0.5, col="black")
-
-# Only taking the range of real data
-idx <- which(data$x_pred >= min(data$x_obs))
-
-names_sub <- paste0('y_pred[', idx, ']')
-shift <- 1000
-util$plot_conn_pushforward_quantiles(samples, names_sub, data$x_pred[idx] + shift)
-points(data$x_obs + shift, data$y_obs, pch=16, cex=1, col="white")
-points(data$x_obs + shift, data$y_obs, pch=16, cex=0.5, col="black")
-
 
 # Multiple trees ----
 ring <- data.frame(
@@ -249,11 +230,8 @@ util$plot_expectand_pushforward(samples[["beta"]], 100,
 
 dev.off()
 
-<<<<<<< HEAD
+
 # Read in the ring width data from Ailene, prepare the data for site-specific climate slope ----
-=======
-# Read in the ring width data from Ailene
->>>>>>> c3dde2cf5a77e2cbadc9348263ce77027bebe8bc
 
 files <- c(AE10 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AE10.Abam.rwl",
            PARA = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/PARA.Abam.rwl",
@@ -288,12 +266,9 @@ rings$log_rw <- log(rings$rw)
 
 # Add climate data
 
-<<<<<<< HEAD
 rings <- merge(rings, prism_season[, c("stand_id", "year", "summer_tmean", "winter_ppt", "summer_vpd")], by = c("stand_id", "year"))
-=======
+
 rings <- merge(rings, climateNA[, c("stand_id", "year", "DD5")], by = c("stand_id", "year"))
-rings$DD5 <- rings$DD5/1000
->>>>>>> c3dde2cf5a77e2cbadc9348263ce77027bebe8bc
 
 rings <- rings[order(rings$stand_id, rings$tree, rings$year), ]
 
@@ -311,7 +286,6 @@ stan_data <- list(
   N_obs = nrow(rings),
   N_all_year_obs = max(n_tree),
   site_idx = as.integer(stand_idx),
-<<<<<<< HEAD
   temp_obs = rings$summer_tmean,
   wp_obs = rings$winter_ppt,
   vpd_obs = rings$summer_vpd,
@@ -415,9 +389,7 @@ stan_data <- list(
   N_tree = length(tree_ids),
   N_obs = nrow(rings),
   N_all_year_obs = max(n_tree),
-=======
->>>>>>> c3dde2cf5a77e2cbadc9348263ce77027bebe8bc
-  temp_obs = rings$DD5,
+
   start = as.integer(start),
   end = as.integer(end),
   N_obs_tree = as.integer(n_tree),
@@ -427,7 +399,6 @@ stan_data <- list(
 )
 
 modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
-<<<<<<< HEAD
 fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
 saveRDS(fit, file = 'output/2gpMoreDataOneSlope.rds')
 fit <- readRDS("output/2gpMoreDataOneSlope.rds")
@@ -503,6 +474,3 @@ polygon(c(gdd_all_seq, rev(gdd_all_seq)), c(grand_mu_low, rev(grand_mu_high)),
 points(stan_data$temp_obs, partial_rw, col = pt_cols, pch = 16, cex = 0.6)
 lines(gdd_all_seq, grand_mu_mean, col = "black", lwd = 2)
 legend("topright", legend = levels(site_f), col = site_cols, pch = 16, bty = "n")
-=======
-fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4, cores = 4)
->>>>>>> c3dde2cf5a77e2cbadc9348263ce77027bebe8bc
