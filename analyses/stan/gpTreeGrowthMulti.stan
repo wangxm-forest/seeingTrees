@@ -101,14 +101,14 @@ transformed parameters{
   for (i in 1:N_tree){
     y_clim[start[i]:end[i]] = alpha_site[site_idx[i]]
                             + beta_temp * (temp_obs[start[i]:end[i]] - 10)
-                            + beta_wp * 100 * (wp_obs[start[i]:end[i]] - 10)
+                            + beta_wp * (wp_obs[start[i]:end[i]] - 1000)/500
                             + beta_vpd * (vpd_obs[start[i]:end[i]] - 10);
   }
 }
 
 model {
-  alpha ~ normal(0.5, 0.15);
-  sigma_site ~ normal (0, 0.05);
+  alpha ~ normal(0.5, 0.5);
+  sigma_site ~ normal (0, 0.5);
   alpha_site ~ normal(alpha, sigma_site);
   beta_temp ~ normal(0, 0.5);
   beta_wp ~ normal(0, 0.5);
@@ -117,7 +117,7 @@ model {
   gamma_long ~ normal(0, 1);
   rho_short ~ normal(5, 2);
   rho_long ~ normal(100,50);
-  sigma ~ normal(0, 1);
+  sigma ~ normal(0, 0.5);
   
 # Compute the covariance matrix across all years
   matrix[N_all_year_obs, N_all_year_obs] cov = gp_exp_quad_cov(all_year_obs, gamma_short, rho_short) + gp_exp_quad_cov(all_year_obs, gamma_long, rho_long) + diag_matrix(rep_vector(square(sigma), N_all_year_obs));

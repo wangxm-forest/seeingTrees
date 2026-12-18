@@ -268,8 +268,6 @@ rings$log_rw <- log(rings$rw)
 
 rings <- merge(rings, prism_season[, c("stand_id", "year", "summer_tmean", "winter_ppt", "summer_vpd")], by = c("stand_id", "year"))
 
-rings <- merge(rings, climateNA[, c("stand_id", "year", "DD5")], by = c("stand_id", "year"))
-
 rings <- rings[order(rings$stand_id, rings$tree, rings$year), ]
 
 tree_ids <- unique(rings$tree)
@@ -301,7 +299,7 @@ modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
 fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
 diagnostics <- util$extract_hmc_diagnostics(fit)
 
-saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/fourSites2GP.rds')
+saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/fourSites2GPPrismAll.rds')
 
 
 fit <- readRDS("output/fourSites2GP.rds")
@@ -310,7 +308,12 @@ diagnostics <- util$extract_hmc_diagnostics(fit)
 util$check_all_hmc_diagnostics(diagnostics)
 
 samples <- util$extract_expectand_vals(fit)
-base_samples <- util$filter_expectands(samples, c('rho', 'gamma', 'sigma'))
+pdf("figures/pairsfourSites2GPPrismAllAlpha.pdf", width = 15, height = 15)
+util$plot_div_pairs(c("sigma_site", "alpha"),
+                    c("alpha", "alpha_site[1]", "alpha_site[2]", "alpha_site[3]", "alpha_site[4]"),
+                    samples, diagnostics)
+dev.off()
+base_samples <- util$filter_expectands(samples, c('rho', 'gamma', 'sigma', 'beta'))
 util$check_all_expectand_diagnostics(base_samples)
 
 names(samples)
@@ -401,12 +404,12 @@ stan_data <- list(
 modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
 fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
 saveRDS(fit, file = 'output/2gpMoreDataOneSlope.rds')
-fit <- readRDS("output/2gpMoreDataOneSlope.rds")
+fit <- readRDS("output/modelResults/2gpMoreDataOneSlope.rds")
 diagnostics <- util$extract_hmc_diagnostics(fit)
 util$check_all_hmc_diagnostics(diagnostics)
 
 samples <- util$extract_expectand_vals(fit)
-base_samples <- util$filter_expectands(samples, c('rho', 'alpha','beta', 'gamma', 'sigma'))
+base_samples <- util$filter_expectands(samples, c('rho', 'alpha','beta_temp', 'beta_wp', 'beta_vpd',  'gamma', 'sigma'))
 util$check_all_expectand_diagnostics(base_samples)
 
 names(samples)
