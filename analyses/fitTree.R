@@ -231,8 +231,7 @@ util$plot_expectand_pushforward(samples[["beta"]], 100,
 dev.off()
 
 
-# Read in the ring width data from Ailene, prepare the data for site-specific climate slope ----
-
+# Read in the ring width data from Ailene, prepare the data for site-specific intercept ----
 files <- c(AE10 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AE10.Abam.rwl",
            PARA = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/PARA.Abam.rwl",
            AG05 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AG05.Abam.rwl",
@@ -266,7 +265,8 @@ rings$log_rw <- log(rings$rw)
 
 # Add climate data
 
-rings <- merge(rings, prism_season[, c("stand_id", "year", "summer_tmean", "winter_ppt", "summer_vpd")], by = c("stand_id", "year"))
+rings <- merge(rings, climateNA[, c("stand_id", "year", "DD5")], by = c("stand_id", "year"))
+rings$DD5 <- rings$DD5/1000
 
 rings <- rings[order(rings$stand_id, rings$tree, rings$year), ]
 
@@ -284,9 +284,7 @@ stan_data <- list(
   N_obs = nrow(rings),
   N_all_year_obs = max(n_tree),
   site_idx = as.integer(stand_idx),
-  temp_obs = rings$summer_tmean,
-  wp_obs = rings$winter_ppt,
-  vpd_obs = rings$summer_vpd,
+  temp_obs = rings$DD5,
   start = as.integer(start),
   end = as.integer(end),
   N_obs_tree = as.integer(n_tree),
@@ -296,30 +294,23 @@ stan_data <- list(
 )
 
 modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
-fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
-diagnostics <- util$extract_hmc_diagnostics(fit)
-
-saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/fourSites2GPPrismAll.rds')
-
-
-fit <- readRDS("output/fourSites2GP.rds")
+fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4, cores = 4)
 
 diagnostics <- util$extract_hmc_diagnostics(fit)
+
+saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/modelResults/fourSites2GPclimateNA.rds')
+
 util$check_all_hmc_diagnostics(diagnostics)
 
 samples <- util$extract_expectand_vals(fit)
-pdf("figures/pairsfourSites2GPPrismAllAlpha.pdf", width = 15, height = 15)
-util$plot_div_pairs(c("sigma_site", "alpha"),
-                    c("alpha", "alpha_site[1]", "alpha_site[2]", "alpha_site[3]", "alpha_site[4]"),
-                    samples, diagnostics)
-dev.off()
-base_samples <- util$filter_expectands(samples, c('rho', 'gamma', 'sigma', 'beta'))
+
+base_samples <- util$filter_expectands(samples, c('rho_long', 'gamma_long', 'rho_short', 'gamma_short', 'alpha', 'sigma', 'beta', 'sigma'))
 util$check_all_expectand_diagnostics(base_samples)
 
 names(samples)
 
 names <- c(grep('alpha', names(samples), value = TRUE),
-           grep('beta', names(samples), value = TRUE),
+           grep('beta_', names(samples), value = TRUE),
            grep('rho_long', names(samples), value = TRUE),
            grep('gamma_long', names(samples), value = TRUE),
            grep('rho_short', names(samples), value = TRUE),
@@ -403,13 +394,13 @@ stan_data <- list(
 
 modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
 fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
-saveRDS(fit, file = 'output/2gpMoreDataOneSlope.rds')
+saveRDS(fit, file = 'output/modelResults/2gpMoreDataOneSlope.rds')
 fit <- readRDS("output/modelResults/2gpMoreDataOneSlope.rds")
 diagnostics <- util$extract_hmc_diagnostics(fit)
 util$check_all_hmc_diagnostics(diagnostics)
 
 samples <- util$extract_expectand_vals(fit)
-base_samples <- util$filter_expectands(samples, c('rho', 'alpha','beta_temp', 'beta_wp', 'beta_vpd',  'gamma', 'sigma'))
+base_samples <- util$filter_expectands(samples, c('rho', 'alpha','beta', 'beta_wp', 'beta_vpd',  'gamma', 'sigma'))
 util$check_all_expectand_diagnostics(base_samples)
 
 names(samples)
@@ -477,3 +468,119 @@ polygon(c(gdd_all_seq, rev(gdd_all_seq)), c(grand_mu_low, rev(grand_mu_high)),
 points(stan_data$temp_obs, partial_rw, col = pt_cols, pch = 16, cex = 0.6)
 lines(gdd_all_seq, grand_mu_mean, col = "black", lwd = 2)
 legend("topright", legend = levels(site_f), col = site_cols, pch = 16, bty = "n")
+
+# site-speciic intercept, all climate data from prism ----
+
+
+files <- c(AE10 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AE10.Abam.rwl",
+           PARA = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/PARA.Abam.rwl",
+           AG05 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AG05.Abam.rwl",
+           TO04 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/TO04.Abam.rwl")
+
+all_rings <- list()
+for (s in names(files)) {
+  rwl <- read.rwl(files[s], format = "auto") 
+  treeID <- sub("[ab]$", "", colnames(rwl))
+  ring <- sapply(split(seq_along(treeID), treeID), function(i) {
+    if (length(i) == 1) {
+      rwl[, i]
+    } else {
+      rowMeans(rwl[, i, drop = FALSE], na.rm = TRUE)
+    }
+  })
+  rownames(ring) <- rownames(rwl)
+  # Wide -> long: one row per tree-year
+  long <- data.frame(
+    stand_id = s,
+    tree  = rep(paste(s, colnames(ring), sep = "_"), each = nrow(ring)), 
+    year  = rep(as.integer(rownames(ring)), times = ncol(ring)),
+    rw    = as.vector(ring)
+  )
+  all_rings[[s]] <- long[!is.na(long$rw), ]
+}
+
+rings <- do.call(rbind, all_rings)
+
+rings$log_rw <- log(rings$rw)
+
+# Add climate data
+
+rings <- merge(rings, prism_season[, c("stand_id", "year", "summer_tmean", "winter_ppt", "summer_vpd")], by = c("stand_id", "year"))
+
+rings <- rings[order(rings$stand_id, rings$tree, rings$year), ]
+
+tree_ids <- unique(rings$tree)
+n_tree   <- as.integer(table(factor(rings$tree, levels = tree_ids)))
+end      <- cumsum(n_tree)
+start    <- end - n_tree + 1
+
+stand_levels <- unique(rings$stand_id)
+stand_idx    <- match(rings$stand_id[match(tree_ids, rings$tree)], stand_levels)
+
+stan_data <- list(
+  N_tree = length(tree_ids),
+  N_site = length(stand_levels),
+  N_obs = nrow(rings),
+  N_all_year_obs = max(n_tree),
+  site_idx = as.integer(stand_idx),
+  temp_obs = rings$summer_tmean,
+  wp_obs = rings$winter_ppt,
+  vpd_obs = rings$summer_vpd,
+  start = as.integer(start),
+  end = as.integer(end),
+  N_obs_tree = as.integer(n_tree),
+  all_year_obs = seq_len(max(n_tree)),
+  year_obs = as.numeric(rings$year),
+  log_rw_obs = rings$log_rw
+)
+if(run_model){
+modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
+fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
+diagnostics <- util$extract_hmc_diagnostics(fit)
+
+saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/fourSites2GPPrismAll.rds')
+}
+diagnostics <- util$extract_hmc_diagnostics(fit)
+util$check_all_hmc_diagnostics(diagnostics)
+
+samples <- util$extract_expectand_vals(fit)
+pdf("figures/pairsfourSites2GPPrismAllAlpha.pdf", width = 15, height = 15)
+util$plot_div_pairs(c("sigma_site", "alpha"),
+                    c("alpha_site[1]", "alpha_site[2]", "alpha_site[3]", "alpha_site[4]"),
+                    samples, diagnostics)
+dev.off()
+
+pdf("figures/abam4StandsOneSlope2GpPrismAll.pdf", width = 9, height = 3)
+par(mfrow = c(1, 3), mar = c(4,4,1,1))
+util$plot_expectand_pushforward(samples[["rho_long"]], 100,
+                                display_name = "rho_long",
+                                flim = c(0, 50))
+
+util$plot_expectand_pushforward(samples[["gamma_long"]], 100,
+                                display_name = "gamma_long",
+                                flim = c(0, 1))
+util$plot_expectand_pushforward(samples[["rho_short"]], 100,
+                                display_name = "rho_short",
+                                flim = c(0, 10))
+
+util$plot_expectand_pushforward(samples[["gamma_short"]], 100,
+                                display_name = "gamma_short",
+                                flim = c(0, 1))
+
+util$plot_expectand_pushforward(samples[["beta_temp"]], 100,
+                                display_name = "beta_temp",
+                                flim = c(-0.5, 0.5))
+
+util$plot_expectand_pushforward(samples[["beta_wp"]], 100,
+                                display_name = "beta_wp",
+                                flim = c(-0.5, 0.5))
+
+util$plot_expectand_pushforward(samples[["beta_vpd"]], 100,
+                                display_name = "beta_vpd",
+                                flim = c(-0.5, 0.5))
+
+util$plot_expectand_pushforward(samples[["alpha"]], 100,
+                                display_name = "alpha",
+                                flim = c(-1, 1))
+
+dev.off()

@@ -99,7 +99,7 @@ parameters {
 transformed parameters{
   vector[N_obs] y_clim;
   for (i in 1:N_tree){
-    y_clim[start[i]:end[i]] = alpha_site[site_idx[i]]
+    y_clim[start[i]:end[i]] = alpha + alpha_site[site_idx[i]]
                             + beta_temp * (temp_obs[start[i]:end[i]] - 10)
                             + beta_wp * (wp_obs[start[i]:end[i]] - 1000)/500
                             + beta_vpd * (vpd_obs[start[i]:end[i]] - 10);
@@ -109,7 +109,7 @@ transformed parameters{
 model {
   alpha ~ normal(0.5, 0.5);
   sigma_site ~ normal (0, 0.5);
-  alpha_site ~ normal(alpha, sigma_site);
+  alpha_site ~ normal(0, sigma_site);
   beta_temp ~ normal(0, 0.5);
   beta_wp ~ normal(0, 0.5);
   beta_vpd ~ normal(0, 0.5);
