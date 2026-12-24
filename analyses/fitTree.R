@@ -60,6 +60,7 @@ prism_season <- merge(merge(
   winter_ppt,
   by = c("stand_id", "year")), summer_vpdmax, by = c("stand_id", "year"))
 
+
 # Read in the ring width data
 AB08THSE <- read.rwl("C:/PhD/Project/PhD_thesis/seeingTrees/data/treeCores/AB08_TSHE_dated.rwl", format = "auto")
 
@@ -231,7 +232,7 @@ util$plot_expectand_pushforward(samples[["beta"]], 100,
 dev.off()
 
 
-# Read in the ring width data from Ailene, prepare the data for site-specific intercept ----
+# Read in the ring width data from Ailene, prepare the data for site-specific slope ----
 files <- c(AE10 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AE10.Abam.rwl",
            PARA = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/PARA.Abam.rwl",
            AG05 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AG05.Abam.rwl",
@@ -469,8 +470,7 @@ points(stan_data$temp_obs, partial_rw, col = pt_cols, pch = 16, cex = 0.6)
 lines(gdd_all_seq, grand_mu_mean, col = "black", lwd = 2)
 legend("topright", legend = levels(site_f), col = site_cols, pch = 16, bty = "n")
 
-# site-speciic intercept, all climate data from prism ----
-
+# site-specific intercept, all climate data from prism ----
 
 files <- c(AE10 = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/AE10.Abam.rwl",
            PARA = "C:/PhD/Project/PhD_thesis/seeingTrees/data/ailene/rwlFiles/PARA.Abam.rwl",
@@ -505,7 +505,7 @@ rings$log_rw <- log(rings$rw)
 
 # Add climate data
 
-rings <- merge(rings, prism_season[, c("stand_id", "year", "summer_tmean", "winter_ppt", "summer_vpd")], by = c("stand_id", "year"))
+rings <- merge(rings, prism_season[, c("stand_id", "year", "summer_tmean", "winter_ppt")], by = c("stand_id", "year"))
 
 rings <- rings[order(rings$stand_id, rings$tree, rings$year), ]
 
@@ -525,7 +525,6 @@ stan_data <- list(
   site_idx = as.integer(stand_idx),
   temp_obs = rings$summer_tmean,
   wp_obs = rings$winter_ppt,
-  vpd_obs = rings$summer_vpd,
   start = as.integer(start),
   end = as.integer(end),
   N_obs_tree = as.integer(n_tree),
@@ -538,18 +537,46 @@ modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
 fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
 diagnostics <- util$extract_hmc_diagnostics(fit)
 
-saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/fourSites2GPPrismAll.rds')
+saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/modelResults/fourSites2GPPrismTempPrecip.rds')
 }
+
 diagnostics <- util$extract_hmc_diagnostics(fit)
 util$check_all_hmc_diagnostics(diagnostics)
+
+samples <- util$extract_expectand_vals(fit)
+base_samples <- util$filter_expectands(samples, c('rho_long', 'alpha','beta_temp', 'beta_wp', 'gamma_long', 'sigma', 'rho_short', 'gamma_short', 'alpha_site[1]', 'alpha_site[2]', 'alpha_site[3]','alpha_site[4]'))
+util$check_all_expectand_diagnostics(base_samples)
+
+names(samples)
+
+names <- c(grep('alpha', names(samples), value = TRUE),
+           grep('beta_temp', names(samples), value = TRUE),
+           grep('beta_wp', names(samples), value = TRUE),
+           grep('alpha_site[1]', names(samples), value = TRUE),
+           grep('alpha_site[2]', names(samples), value = TRUE),
+           grep('alpha_site[3]', names(samples), value = TRUE),
+           grep('alpha_site[4]', names(samples), value = TRUE),
+           grep('sigma_site', names(samples), value = TRUE),
+           grep('rho_long', names(samples), value = TRUE),
+           grep('gamma_long', names(samples), value = TRUE),
+           grep('rho_short', names(samples), value = TRUE),
+           grep('gamma_short', names(samples), value = TRUE),
+           grep('sigma', names(samples), value = TRUE))
 
 samples <- util$extract_expectand_vals(fit)
 pdf("figures/pairsfourSites2GPPrismAllAlpha.pdf", width = 15, height = 15)
 util$plot_div_pairs(c("sigma_site", "alpha"),
                     c("alpha_site[1]", "alpha_site[2]", "alpha_site[3]", "alpha_site[4]"),
                     samples, diagnostics)
+
 dev.off()
 
+# Check for funnel ship
+x_names <- paste0("alpha_site[", 1:stan_data$N_site, "]")
+util$plot_div_pairs(x_names, "sigma_site", samples, diagnostics,
+                    transforms = list("sigma_site" = 1)) 
+
+# Save some posteriors
 pdf("figures/abam4StandsOneSlope2GpPrismAll.pdf", width = 9, height = 3)
 par(mfrow = c(1, 3), mar = c(4,4,1,1))
 util$plot_expectand_pushforward(samples[["rho_long"]], 100,
@@ -584,3 +611,32 @@ util$plot_expectand_pushforward(samples[["alpha"]], 100,
                                 flim = c(-1, 1))
 
 dev.off()
+
+## Posterior predictive check ----
+par(mfrow = c(2, 2), mar = c(4,4,1,1))
+
+for (s in seq_len(stan_data$N_site)) {
+  
+  trees_in_stand <- which(stan_data$site_idx == s)
+  
+  pdf(paste0("figures/PPC_stand_", stand_levels[s], ".pdf"),
+      width = 8, height = 5)
+
+for (i in trees_in_stand) {
+  idx <- stan_data$start[i]:stan_data$end[i]
+  
+  names_log <- paste0("log_rw_pred[", idx, "]")
+  names_natural <- paste0("rw_pred[", idx, "]")
+  
+  for (k in seq_along(idx)){
+    samples[[names_natural[k]]] <- exp(samples[[names_log[k]]])
+  }
+  util$plot_conn_pushforward_quantiles(samples, names_natural, stan_data$year_obs[idx],xlab = "Year", ylab = "Ring width", main = paste("Stand:", stand_levels[s], "Tree:", tree_ids[i]))
+  
+  points(stan_data$year_obs[idx], exp(stan_data$log_rw_obs[idx]), pch = 16, cex = 1,   col = "white")
+  points(stan_data$year_obs[idx], exp(stan_data$log_rw_obs[idx]), pch = 16, cex = 0.5, col = "black")
+}
+
+dev.off()
+}
+
