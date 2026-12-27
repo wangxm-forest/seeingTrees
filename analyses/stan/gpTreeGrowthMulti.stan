@@ -67,8 +67,9 @@ data {
   
   array[N_tree] int<lower=1, upper=N_site> site_idx; //index for stand of each tree
   
-  vector[N_obs] temp_obs;
+  vector[N_obs] gdd_obs;
   vector[N_obs] wp_obs;
+  vector[N_obs] vpd_obs;
   
   array[N_tree] int<lower=1> start; //use for subset each individual
   array[N_tree] int<lower=1> end;
@@ -85,7 +86,8 @@ parameters {
   real alpha; //global mean
   real <lower=0> sigma_site;
   vector[N_site] alpha_site;
-  real beta_temp;
+  real beta_gdd;
+  real beta_vpd;
   real beta_wp;
 
   real<lower=0> rho_short;
@@ -99,8 +101,8 @@ transformed parameters{
   vector[N_obs] y_clim;
   for (i in 1:N_tree){
     y_clim[start[i]:end[i]] = alpha + alpha_site[site_idx[i]]
-                            + beta_temp * (temp_obs[start[i]:end[i]] - 10)
-                            + beta_wp * (wp_obs[start[i]:end[i]] - 1000)/500;
+                            + beta_gdd * (gdd_obs[start[i]:end[i]] - 1000)/500 + 
+                            + beta_wp * (wp_obs[start[i]:end[i]] - 1000)/500 + beta_vpd * (vpd_obs[start[i]:end[i]]);
   }
 }
 
@@ -108,8 +110,9 @@ model {
   alpha ~ normal(0.5, 0.5);
   sigma_site ~ normal (0, 0.5);
   alpha_site ~ normal(0, sigma_site);
-  beta_temp ~ normal(0, 0.5);
+  beta_gdd ~ normal(0, 0.5);
   beta_wp ~ normal(0, 0.5);
+  beta_vpd ~ normal(0, 0.5);
   gamma_short ~ normal(0, 1);
   gamma_long ~ normal(0, 1);
   rho_short ~ normal(5, 2);

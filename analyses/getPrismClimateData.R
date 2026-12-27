@@ -10,14 +10,14 @@ library("prism")
 library("terra")
 
 #setting working directory
-prism_set_dl_dir("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/PRISM")
+prism_set_dl_dir("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/prism")
 
 #download prism data using the package command, default resolution is 4km, so we need to define the resolution to be 800m here.
 #Info on how to use this package can be fou     nd here: https://docs.ropensci.org/prism/articles/prism.html#prism-data-and-parameters
 get_prism_monthlys(type = "vpdmax", year = 1900:2024, mon = 1:12, keepZip = FALSE, resolution = "800m")
                       
-# get the file paths for the downloaded monthly rasters
-files <- pd_to_file(prism_archive_subset("vpdmax", "monthly", years = 1900:2024, mon = 6:8, resolution = "800m"))
+   # get the file paths for the downloaded monthly rasters
+files <- pd_to_file(prism_archive_subset("vpdmax", "monthly", years = 1900:2024, mon = 1:12, resolution = "800m"))
 
 r <- rast(files)   # one layer per month
 
@@ -57,7 +57,7 @@ out$layer <- NULL
 out$date <- NULL
 rownames(out) <- NULL
 
-write.csv(out, "C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/PRISM/prismvpdMax19002024.csv", row.names = FALSE)
+write.csv(out, "C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/prism/prismvpdMax19002024.csv", row.names = FALSE)
 
 # delete all the data folders
 dl_dir <- prism_get_dl_dir()

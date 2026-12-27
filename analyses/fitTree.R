@@ -25,15 +25,25 @@ prism <- read.csv("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/prism/pris
 
 # specify summer months
 summer <- subset(prism, month %in% c(6, 7, 8))
-# calculate mean summer temperature
-summer_tmean <- aggregate(
-  tmean ~ site + year,
-  data = summer,
-  FUN = mean,
+# calculate GDD5
+## get data for each row of data
+prism$date <- as.Date(paste(prism$year, prism$month, "01", sep = "-"))
+
+## consider the leap year
+prism$days <- as.numeric(as.Date(format(prism$date + 32, "%Y-%m-01")) - prism$date)
+
+## calculate GDD for each month
+prism$GDD5_month <- pmax(prism$tmean - 5, 0) * prism$days
+
+GDD5 <- aggregate(
+  GDD5_month ~ site + year,
+  data = prism,
+  FUN = sum,
   na.rm = TRUE
 )
-names(summer_tmean)[1] <- "stand_id"
-names(summer_tmean)[3] <- "summer_tmean"
+
+names(GDD5)[1] <- "stand_id"
+names(GDD5)[3] <- "GDD5"
 # calculate mean summer vpd
 summer_vpdmax <- aggregate(
   vpdmax ~ site + year,
@@ -56,7 +66,7 @@ names(winter_ppt)[1] <- "stand_id"
 names(winter_ppt)[3] <- "winter_ppt"
 
 prism_season <- merge(merge(
-  summer_tmean,
+  GDD5,
   winter_ppt,
   by = c("stand_id", "year")), summer_vpdmax, by = c("stand_id", "year"))
 
@@ -505,7 +515,7 @@ rings$log_rw <- log(rings$rw)
 
 # Add climate data
 
-rings <- merge(rings, prism_season[, c("stand_id", "year", "summer_tmean", "winter_ppt")], by = c("stand_id", "year"))
+rings <- merge(rings, prism_season[, c("stand_id", "year", "GDD5", "winter_ppt", "summer_vpd")], by = c("stand_id", "year"))
 
 rings <- rings[order(rings$stand_id, rings$tree, rings$year), ]
 
@@ -523,8 +533,9 @@ stan_data <- list(
   N_obs = nrow(rings),
   N_all_year_obs = max(n_tree),
   site_idx = as.integer(stand_idx),
-  temp_obs = rings$summer_tmean,
+  gdd_obs = rings$GDD5,
   wp_obs = rings$winter_ppt,
+  vpd_obs = rings$summer_vpd,
   start = as.integer(start),
   end = as.integer(end),
   N_obs_tree = as.integer(n_tree),
@@ -535,23 +546,23 @@ stan_data <- list(
 if(run_model){
 modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
 fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
-diagnostics <- util$extract_hmc_diagnostics(fit)
 
-saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/modelResults/fourSites2GPPrismTempPrecip.rds')
+saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/modelResults/fourSites2GPPrismFull.rds')
 }
 
 diagnostics <- util$extract_hmc_diagnostics(fit)
 util$check_all_hmc_diagnostics(diagnostics)
 
 samples <- util$extract_expectand_vals(fit)
-base_samples <- util$filter_expectands(samples, c('rho_long', 'alpha','beta_temp', 'beta_wp', 'gamma_long', 'sigma', 'rho_short', 'gamma_short', 'alpha_site[1]', 'alpha_site[2]', 'alpha_site[3]','alpha_site[4]'))
+base_samples <- util$filter_expectands(samples, c('rho_long', 'alpha','beta_gdd', 'beta_wp', 'beta_vpd', 'gamma_long', 'sigma', 'rho_short', 'gamma_short', 'alpha_site[1]', 'alpha_site[2]', 'alpha_site[3]','alpha_site[4]'))
 util$check_all_expectand_diagnostics(base_samples)
 
 names(samples)
 
 names <- c(grep('alpha', names(samples), value = TRUE),
-           grep('beta_temp', names(samples), value = TRUE),
+           grep('beta_gdd', names(samples), value = TRUE),
            grep('beta_wp', names(samples), value = TRUE),
+           grep('beta_vpd', names(samples), value = TRUE),
            grep('alpha_site[1]', names(samples), value = TRUE),
            grep('alpha_site[2]', names(samples), value = TRUE),
            grep('alpha_site[3]', names(samples), value = TRUE),
@@ -613,13 +624,12 @@ util$plot_expectand_pushforward(samples[["alpha"]], 100,
 dev.off()
 
 ## Posterior predictive check ----
-par(mfrow = c(2, 2), mar = c(4,4,1,1))
 
 for (s in seq_len(stan_data$N_site)) {
-  
+  par(mfrow = c(2, 2), mar = c(4,4,1,1))
   trees_in_stand <- which(stan_data$site_idx == s)
   
-  pdf(paste0("figures/PPC_stand_", stand_levels[s], ".pdf"),
+  pdf(paste0("figures/PPC_site_", stand_levels[s], ".pdf"),
       width = 8, height = 5)
 
 for (i in trees_in_stand) {
@@ -631,7 +641,7 @@ for (i in trees_in_stand) {
   for (k in seq_along(idx)){
     samples[[names_natural[k]]] <- exp(samples[[names_log[k]]])
   }
-  util$plot_conn_pushforward_quantiles(samples, names_natural, stan_data$year_obs[idx],xlab = "Year", ylab = "Ring width", main = paste("Stand:", stand_levels[s], "Tree:", tree_ids[i]))
+  util$plot_conn_pushforward_quantiles(samples, names_natural, stan_data$year_obs[idx],xlab = "Year", ylab = "Ring width", main = paste("Site:", stand_levels[s], "Tree:", tree_ids[i]))
   
   points(stan_data$year_obs[idx], exp(stan_data$log_rw_obs[idx]), pch = 16, cex = 1,   col = "white")
   points(stan_data$year_obs[idx], exp(stan_data$log_rw_obs[idx]), pch = 16, cex = 0.5, col = "black")
