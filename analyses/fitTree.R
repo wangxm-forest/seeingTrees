@@ -547,7 +547,7 @@ if(run_model){
 modelhere <- stan_model('stan/gpTreeGrowthMulti.stan')
 fit <- sampling(modelhere, data = stan_data, iter = 4000, warmup = 3000, chains = 4)
 
-saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/modelResults/fourSites2GPPrismFull.rds')
+saveRDS(fit, file = 'C:/PhD/Project/PhD_thesis/seeingTrees/analyses/output/modelResults/fourSites2GPPrismFullNonCentered.rds')
 }
 
 diagnostics <- util$extract_hmc_diagnostics(fit)

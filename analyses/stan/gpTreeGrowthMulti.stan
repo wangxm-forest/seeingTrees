@@ -85,7 +85,7 @@ data {
 parameters {
   real alpha; //global mean
   real <lower=0> sigma_site;
-  vector[N_site] alpha_site;
+  vector[N_site] alpha_raw;
   real beta_gdd;
   real beta_vpd;
   real beta_wp;
@@ -98,6 +98,7 @@ parameters {
 }
 
 transformed parameters{
+  vector[N_site] alpha_site = sigma_site * alpha_raw;
   vector[N_obs] y_clim;
   for (i in 1:N_tree){
     y_clim[start[i]:end[i]] = alpha + alpha_site[site_idx[i]]
@@ -109,7 +110,7 @@ transformed parameters{
 model {
   alpha ~ normal(0.5, 0.5);
   sigma_site ~ normal (0, 0.5);
-  alpha_site ~ normal(0, sigma_site);
+  alpha_raw ~ std_normal();
   beta_gdd ~ normal(0, 0.5);
   beta_wp ~ normal(0, 0.5);
   beta_vpd ~ normal(0, 0.5);
