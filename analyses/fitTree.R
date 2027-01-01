@@ -15,10 +15,10 @@ source("mcmc_analysis_tools_rstan.R", local=util)
 source("mcmc_visualization_tools.R", local=util)
 
 # Read in the WLDAS climate data
-wldas <- readRDS("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/wldas_climpredictors_updated.rds")
+#wldas <- readRDS("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/wldas_climpredictors_updated.rds")
 
 # Read in the climateNA climate data
-climateNA <- read.csv("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/climateNA/climateNAMORAStands.csv")
+#climateNA <- read.csv("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/climateNA/climateNAMORAStands.csv")
 
 # Read in the prism climate data
 prism <- read.csv("C:/PhD/Project/PhD_thesis/seeingTrees/data/climate/prism/prismClimate19002024.csv")
