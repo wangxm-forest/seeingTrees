@@ -103,7 +103,7 @@ transformed parameters{
   for (i in 1:N_tree){
     y_clim[start[i]:end[i]] = alpha + alpha_site[site_idx[i]]
                             + beta_gdd * (gdd_obs[start[i]:end[i]] - 1000)/500 + 
-                            + beta_wp * (wp_obs[start[i]:end[i]] - 1000)/500 + beta_vpd * (vpd_obs[start[i]:end[i]]);
+                            + beta_wp * (wp_obs[start[i]:end[i]] - 1000)/500 + beta_vpd * (vpd_obs[start[i]:end[i]] - 5);
   }
 }
 

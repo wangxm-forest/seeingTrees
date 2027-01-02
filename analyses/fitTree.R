@@ -629,7 +629,7 @@ for (s in seq_len(stan_data$N_site)) {
   par(mfrow = c(2, 2), mar = c(4,4,1,1))
   trees_in_stand <- which(stan_data$site_idx == s)
   
-  pdf(paste0("figures/PPC_site_", stand_levels[s], ".pdf"),
+  pdf(paste0("figures/PPC_siteNonCentered_", stand_levels[s], ".pdf"),
       width = 8, height = 5)
 
 for (i in trees_in_stand) {
